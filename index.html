@@ -156,28 +156,30 @@
 
     <!-- ==================== VIEW: LỊCH HỌC / LỊCH THI ==================== -->
     <main id="view-schedule" class="view">
-      <header class="oneuni-red-header">
-        <span class="header-spacer"></span>
-        <h1 class="oneuni-red-title">Lịch học/ lịch thi</h1>
-        <button class="oneuni-menu-btn" id="btn-schedule-menu" title="Tùy chọn &amp; Xếp lịch" aria-label="Tùy chọn và xếp lịch">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
-            <path d="M5 10h14"/>
-            <path d="M11 15h8"/>
-          </svg>
-        </button>
-      </header>
+      <div class="oneuni-sticky-top">
+        <header class="oneuni-red-header">
+          <span class="header-spacer"></span>
+          <h1 class="oneuni-red-title">Lịch học/ lịch thi</h1>
+          <button class="oneuni-menu-btn" id="btn-schedule-menu" title="Tùy chọn &amp; Xếp lịch" aria-label="Tùy chọn và xếp lịch">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <path d="M5 10h14"/>
+              <path d="M11 15h8"/>
+            </svg>
+          </button>
+        </header>
 
-      <div class="oneuni-control-bar">
-        <button class="date-dropdown-btn" id="btn-pick-date-dropdown" aria-label="Chọn ngày">
-          <span id="current-date-label">Th 2, 28/12/2026</span>
-          <svg viewBox="0 0 20 20" fill="currentColor" class="caret-icon"><path d="M5.5 7.5L10 12l4.5-4.5H5.5z"/></svg>
-        </button>
-        <input type="date" id="hidden-date-picker" class="hidden-date-input" aria-hidden="true" />
+        <div class="oneuni-control-bar">
+          <button class="date-dropdown-btn" id="btn-pick-date-dropdown" aria-label="Chọn ngày">
+            <span id="current-date-label">Th 2, 28/12/2026</span>
+            <svg viewBox="0 0 20 20" fill="currentColor" class="caret-icon"><path d="M5.5 7.5L10 12l4.5-4.5H5.5z"/></svg>
+          </button>
+          <input type="date" id="hidden-date-picker" class="hidden-date-input" aria-hidden="true" />
 
-        <div class="oneuni-seg" role="tablist">
-          <button class="oneuni-seg-btn active" data-sch-mode="day">Ngày</button>
-          <button class="oneuni-seg-btn" data-sch-mode="week">Tuần</button>
-          <button class="oneuni-seg-btn" data-sch-mode="month">Tháng</button>
+          <div class="oneuni-seg" role="tablist">
+            <button class="oneuni-seg-btn active" data-sch-mode="day">Ngày</button>
+            <button class="oneuni-seg-btn" data-sch-mode="week">Tuần</button>
+            <button class="oneuni-seg-btn" data-sch-mode="month">Tháng</button>
+          </div>
         </div>
       </div>
 

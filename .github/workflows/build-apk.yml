@@ -35,6 +35,27 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Tô đỏ thanh trạng thái Android (Status Bar)
+        run: |
+          python3 - <<'EOF'
+          import os, re
+          styles_path = "android/app/src/main/res/values/styles.xml"
+          if os.path.exists(styles_path):
+              with open(styles_path, "r", encoding="utf-8") as f:
+                  content = f.read()
+              extra = (
+                  '\n        <item name="android:statusBarColor">#E6001F</item>'
+                  '\n        <item name="android:windowLightStatusBar">false</item>'
+                  '\n        <item name="android:navigationBarColor">#FFFFFF</item>'
+                  '\n        <item name="android:windowLightNavigationBar">true</item>\n    '
+              )
+              if "android:statusBarColor" not in content:
+                  content = content.replace("</style>", extra + "</style>", 1)
+                  with open(styles_path, "w", encoding="utf-8") as f:
+                      f.write(content)
+          print("Updated styles.xml successfully")
+          EOF
+
       - name: Build file APK (debug)
         working-directory: android
         run: |

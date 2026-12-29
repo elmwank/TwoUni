@@ -1036,6 +1036,19 @@ button {
 }
 
 /* ==================== GIAO DIỆN MẪU ONEUNI: LỊCH HỌC / LỊCH THI ==================== */
+.oneuni-sticky-top {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: #ffffff;
+}
+
+#view-attendance .oneuni-red-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+
 .oneuni-red-header {
   background: #e6001f;
   color: #fff;
