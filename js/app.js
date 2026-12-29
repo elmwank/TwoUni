@@ -148,7 +148,8 @@
       conductScores: raw.conductScores && typeof raw.conductScores === 'object' ? raw.conductScores : {},
       tuition: Array.isArray(raw.tuition) ? raw.tuition : [],
       notifications: Array.isArray(raw.notifications) ? raw.notifications : [],
-      attendance: Array.isArray(raw.attendance) ? raw.attendance : def.attendance
+      attendance: Array.isArray(raw.attendance) ? raw.attendance : def.attendance,
+      themeColor: typeof raw.themeColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.themeColor) ? raw.themeColor : '#E6001F'
     };
     if (!merged.semesters.includes(merged.currentSemester)) {
       merged.currentSemester = merged.semesters[0];
@@ -550,20 +551,217 @@
     }
   }
 
+  // ==================== MÀU SẮC CHỦ ĐẠO (THEME) ====================
+  const THEME_PRESETS = [
+    { name: 'Đỏ', hex: '#E6001F' },
+    { name: 'Xanh dương', hex: '#0A58CA' },
+    { name: 'Xanh ngọc', hex: '#0D9488' },
+    { name: 'Xanh lá', hex: '#16A34A' },
+    { name: 'Tím', hex: '#7C3AED' },
+    { name: 'Cam', hex: '#EA580C' },
+    { name: 'Hồng', hex: '#DB2777' },
+    { name: 'Than', hex: '#334155' }
+  ];
+
+  function hexToRgb(hex) {
+    const clean = String(hex || '#E6001F').replace('#', '');
+    const r = parseInt(clean.slice(0, 2), 16) || 230;
+    const g = parseInt(clean.slice(2, 4), 16) || 0;
+    const b = parseInt(clean.slice(4, 6), 16) || 31;
+    return { r, g, b };
+  }
+
+  function applyTheme(hex) {
+    const color = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : '#E6001F';
+    const { r, g, b } = hexToRgb(color);
+    const root = document.documentElement.style;
+    root.setProperty('--theme', color);
+    root.setProperty('--theme-soft', `rgba(${r}, ${g}, ${b}, 0.12)`);
+    root.setProperty('--theme-line', `rgba(${r}, ${g}, ${b}, 0.45)`);
+    root.setProperty('--theme-shadow', `rgba(${r}, ${g}, ${b}, 0.28)`);
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', color);
+
+    // Đổi luôn màu thanh trạng thái Android khi chạy trong APK Capacitor
+    try {
+      const sb = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar;
+      if (sb) {
+        sb.setBackgroundColor({ color }).catch(() => {});
+        sb.setStyle({ style: 'DARK' }).catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  function openThemeModal() {
+    const current = (data.themeColor || '#E6001F').toUpperCase();
+    const swatches = THEME_PRESETS.map(
+      (t) => `
+      <button type="button" class="swatch-btn ${current === t.hex.toUpperCase() ? 'active' : ''}" data-pick-theme="${t.hex}">
+        <span class="swatch-circle" style="background:${t.hex}"></span>
+        <span>${t.name}</span>
+      </button>
+    `
+    ).join('');
+
+    const html = `
+      <div class="theme-swatches">${swatches}</div>
+      <div class="form-group">
+        <label>Hoặc tự chọn màu bất kỳ</label>
+        <input type="color" id="custom-theme-input" class="form-control" style="height:46px;padding:4px;cursor:pointer;" value="${esc(current)}" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-primary" id="theme-done-btn" style="background:var(--theme);">Xong</button>
+      </div>
+    `;
+
+    openModal('Đổi màu sắc giao diện', html, (body) => {
+      function setColor(hex) {
+        data.themeColor = hex;
+        saveData();
+        applyTheme(hex);
+        body.querySelectorAll('.swatch-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.pickTheme.toUpperCase() === hex.toUpperCase());
+        });
+        body.querySelector('#custom-theme-input').value = hex;
+      }
+      body.querySelectorAll('[data-pick-theme]').forEach((b) =>
+        b.addEventListener('click', () => setColor(b.dataset.pickTheme))
+      );
+      body.querySelector('#custom-theme-input').addEventListener('input', (e) => setColor(e.target.value));
+      body.querySelector('#theme-done-btn').addEventListener('click', closeModal);
+    });
+  }
+
+  function getISOWeekNumber(date) {
+    const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    const dayNum = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    return Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
+  }
+
+  function updateWeekScrollUI() {
+    const stripWrap = $('#ou-week-strip-wrap');
+    const pill = $('#ou-floating-pill');
+    const topBtn = $('#btn-scroll-top');
+    const y = window.scrollY || 0;
+
+    if (state.view !== 'schedule') {
+      if (pill) pill.classList.add('hidden');
+      if (topBtn) topBtn.classList.add('hidden');
+      return;
+    }
+
+    if (topBtn) topBtn.classList.toggle('hidden', y < 160);
+
+    if (state.schMode !== 'week') {
+      if (pill) pill.classList.add('hidden');
+      if (stripWrap) stripWrap.classList.remove('collapsed');
+      return;
+    }
+
+    if (stripWrap) {
+      if (y > 42) stripWrap.classList.add('collapsed');
+      else if (y < 14) stripWrap.classList.remove('collapsed');
+    }
+
+    if (!pill) return;
+    const dividers = Array.from(document.querySelectorAll('#schedule-list .ou-day-divider'));
+    if (dividers.length === 0 || y < 56) {
+      pill.classList.add('hidden');
+      return;
+    }
+
+    const stickyEl = document.querySelector('.oneuni-sticky-top');
+    const stickyBottom = stickyEl ? stickyEl.getBoundingClientRect().bottom : 116;
+
+    let activeDiv = null;
+    for (const div of dividers) {
+      const top = div.getBoundingClientRect().top;
+      if (top <= stickyBottom + 12) activeDiv = div;
+    }
+
+    if (activeDiv) {
+      $('#ou-floating-pill-text').textContent = activeDiv.dataset.pillLabel || '';
+      pill.style.top = `${Math.round(stickyBottom + 10)}px`;
+      pill.classList.remove('hidden');
+    } else {
+      pill.classList.add('hidden');
+    }
+  }
+
+  function openWeekPickerModal() {
+    const weekEnd = new Date(state.weekStart);
+    weekEnd.setDate(weekEnd.getDate() + 6);
+    const wk = getISOWeekNumber(state.weekStart);
+    const html = `
+      <div class="preview-box" style="text-align:center;background:var(--theme-soft);color:var(--theme);">
+        <strong>Tuần ${wk}</strong> (${formatShortDate(state.weekStart)} - ${formatShortDate(weekEnd)}/${weekEnd.getFullYear()})
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <button type="button" class="btn-secondary" style="flex:1;" id="wk-prev-btn">‹ Tuần trước</button>
+        <button type="button" class="btn-secondary" style="flex:1;" id="wk-next-btn">Tuần sau ›</button>
+      </div>
+      <button type="button" class="btn-primary" style="width:100%;margin-bottom:12px;background:var(--theme);" id="wk-today-btn">Về tuần hiện tại</button>
+      <div class="form-group">
+        <label>Hoặc nhảy tới tuần chứa ngày:</label>
+        <input type="date" class="form-control" id="wk-jump-date" value="${toISODate(state.selectedDate)}" />
+      </div>
+    `;
+    openModal('Chọn tuần', html, (body) => {
+      body.querySelector('#wk-prev-btn').addEventListener('click', () => {
+        state.weekStart.setDate(state.weekStart.getDate() - 7);
+        state.selectedDate.setDate(state.selectedDate.getDate() - 7);
+        closeModal();
+        renderSchedule();
+      });
+      body.querySelector('#wk-next-btn').addEventListener('click', () => {
+        state.weekStart.setDate(state.weekStart.getDate() + 7);
+        state.selectedDate.setDate(state.selectedDate.getDate() + 7);
+        closeModal();
+        renderSchedule();
+      });
+      body.querySelector('#wk-today-btn').addEventListener('click', () => {
+        state.selectedDate = new Date();
+        state.weekStart = getMonday(new Date());
+        closeModal();
+        renderSchedule();
+      });
+      body.querySelector('#wk-jump-date').addEventListener('change', (e) => {
+        const d = parseISODate(e.target.value);
+        if (!d) return;
+        state.selectedDate = d;
+        state.weekStart = getMonday(d);
+        closeModal();
+        renderSchedule();
+      });
+    });
+  }
+
   function renderSchedule() {
-    $('#current-date-label').textContent = formatDropdownDate(state.selectedDate);
     const hiddenPicker = $('#hidden-date-picker');
     if (hiddenPicker) hiddenPicker.value = toISODate(state.selectedDate);
 
     $$('[data-sch-mode]').forEach((b) => b.classList.toggle('active', b.dataset.schMode === state.schMode));
 
-    const weekNavBox = $('#week-nav-box');
+    const weekSub = $('#current-week-sub');
+    const stripWrap = $('#ou-week-strip-wrap');
     const dayStrip = $('#day-strip');
     const monthBox = $('#month-calendar-box');
 
-    weekNavBox.classList.toggle('hidden', state.schMode !== 'week');
-    dayStrip.classList.toggle('hidden', state.schMode !== 'week');
+    stripWrap.classList.toggle('hidden', state.schMode !== 'week');
+    weekSub.classList.toggle('hidden', state.schMode !== 'week');
     monthBox.classList.toggle('hidden', state.schMode !== 'month');
+
+    if (state.schMode === 'week') {
+      const weekEnd = new Date(state.weekStart);
+      weekEnd.setDate(weekEnd.getDate() + 6);
+      $('#current-date-label').textContent = `Tuần ${getISOWeekNumber(state.weekStart)}`;
+      weekSub.textContent = `${formatShortDate(state.weekStart)} - ${formatShortDate(weekEnd)}/${weekEnd.getFullYear()}`;
+    } else {
+      $('#current-date-label').textContent = formatDropdownDate(state.selectedDate);
+    }
 
     const listEl = $('#schedule-list');
 
@@ -591,14 +789,11 @@
           .map(({ kind, item }) => renderOneUniCard(item, kind, state.selectedDate))
           .join('');
       }
+      updateWeekScrollUI();
       return;
     }
 
     if (state.schMode === 'week') {
-      const weekEnd = new Date(state.weekStart);
-      weekEnd.setDate(weekEnd.getDate() + 6);
-      $('#week-range-label').textContent = `${formatShortDate(state.weekStart)} - ${formatShortDate(weekEnd)}/${weekEnd.getFullYear()}`;
-
       const todayIso = toISODate(new Date());
       const selIso = toISODate(state.selectedDate);
       const stripHtml = [];
@@ -618,25 +813,34 @@
           ...exams.map((item) => ({ kind: 'exam', item, sort: timeToMinutes(item.startTime) }))
         ].sort((a, b) => a.sort - b.sort);
 
+        const isWeekend = d.getDay() === 0 || d.getDay() === 6;
         const cls = [
-          'day-pill',
+          'ou-day-tile',
+          isWeekend ? 'is-weekend' : '',
           iso === todayIso ? 'today' : '',
-          iso === selIso ? 'active-red' : '',
-          combined.length > 0 ? 'has-class' : ''
+          iso === selIso ? 'active' : '',
+          combined.length > 0 ? 'has-event' : ''
         ]
           .filter(Boolean)
           .join(' ');
+
         stripHtml.push(`
-          <button class="${cls}" data-pick-date="${iso}">
-            <span class="dp-name">${dayNameShort(d.getDay())}</span>
-            <span class="dp-num">${d.getDate()}</span>
-            <span class="dp-dot"></span>
+          <button class="${cls}" data-pick-week-date="${iso}">
+            <span class="dt-name">${dayNameShortComma(d.getDay())}</span>
+            <span class="dt-num">${String(d.getDate()).padStart(2, '0')}</span>
+            <span class="dt-bar"></span>
           </button>
         `);
 
         if (combined.length > 0) {
           total += combined.length;
-          html += `<div class="week-group-title red-soft"><span>${dayNameFull(d.getDay())} • ${formatShortDate(d)}</span><span>${combined.length} lịch</span></div>`;
+          const shortLbl = `${dayNameShortComma(d.getDay())}, ${formatShortDate(d)}`;
+          const countLbl = `${combined.length} ca học`;
+          html += `
+            <div class="ou-day-divider" data-day-anchor="${iso}" data-pill-label="${esc(shortLbl)} • ${esc(countLbl)}">
+              <span class="ou-day-pill">${esc(shortLbl)}</span>
+              <span class="ou-day-count">${esc(countLbl)}</span>
+            </div>`;
           html += combined.map(({ kind, item }) => renderOneUniCard(item, kind, d)).join('');
         }
       }
@@ -654,6 +858,7 @@
       } else {
         listEl.innerHTML = html;
       }
+      updateWeekScrollUI();
       return;
     }
 
@@ -717,9 +922,15 @@
       const b = $('#btn-empty-month-add');
       if (b) b.addEventListener('click', () => openScheduleModal(null, state.selectedDate));
     } else {
-      listEl.innerHTML = `<div class="week-group-title red-soft"><span>${formatDropdownDate(state.selectedDate)}</span><span>${dayCombined.length} lịch</span></div>` +
+      const shortLbl = `${dayNameShortComma(state.selectedDate.getDay())}, ${formatShortDate(state.selectedDate)}`;
+      listEl.innerHTML = `
+        <div class="ou-day-divider">
+          <span class="ou-day-pill">${esc(shortLbl)}</span>
+          <span class="ou-day-count">${dayCombined.length} ca học</span>
+        </div>` +
         dayCombined.map(({ kind, item }) => renderOneUniCard(item, kind, state.selectedDate)).join('');
     }
+    updateWeekScrollUI();
   }
 
   function openScheduleMenuModal() {
@@ -732,8 +943,9 @@
       .join('');
     const html = `
       <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;">
-        <button class="btn-primary" id="menu-add-sch" style="background:#e6001f;">+ Xếp lịch học mới</button>
+        <button class="btn-primary" id="menu-add-sch" style="background:var(--theme);">+ Xếp lịch học mới</button>
         <button class="btn-secondary" id="menu-add-exam">+ Thêm lịch thi mới</button>
+        <button class="btn-secondary" id="menu-theme-color">Đổi màu sắc giao diện</button>
         <button class="btn-secondary" id="menu-go-today">Về ngày hôm nay</button>
       </div>
       <div class="form-group">
@@ -759,6 +971,10 @@
       body.querySelector('#menu-add-exam').addEventListener('click', () => {
         closeModal();
         openExamModal();
+      });
+      body.querySelector('#menu-theme-color').addEventListener('click', () => {
+        closeModal();
+        openThemeModal();
       });
       body.querySelector('#menu-go-today').addEventListener('click', () => {
         state.selectedDate = new Date();
@@ -1946,6 +2162,21 @@
         return;
       }
 
+      const pickWeekDate = e.target.closest('[data-pick-week-date]');
+      if (pickWeekDate) {
+        const iso = pickWeekDate.dataset.pickWeekDate;
+        state.selectedDate = parseISODate(iso);
+        renderSchedule();
+        const anchor = document.querySelector(`[data-day-anchor="${iso}"]`);
+        if (anchor) {
+          const stickyEl = document.querySelector('.oneuni-sticky-top');
+          const offset = stickyEl ? stickyEl.offsetHeight : 120;
+          const y = anchor.getBoundingClientRect().top + window.scrollY - offset - 8;
+          window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+        }
+        return;
+      }
+
       const pickDate = e.target.closest('[data-pick-date]');
       if (pickDate) {
         state.selectedDate = parseISODate(pickDate.dataset.pickDate);
@@ -2062,9 +2293,13 @@
     $('#quick-open-semesters').addEventListener('click', openSemesterModal);
     $('#btn-home-change-semester').addEventListener('click', openSemesterModal);
 
-    // Schedule controls (giao diện đỏ OneUni)
+    // Schedule controls (giao diện OneUni tùy chỉnh màu)
     $('#btn-schedule-menu').addEventListener('click', openScheduleMenuModal);
     $('#btn-pick-date-dropdown').addEventListener('click', () => {
+      if (state.schMode === 'week') {
+        openWeekPickerModal();
+        return;
+      }
       const picker = $('#hidden-date-picker');
       if (typeof picker.showPicker === 'function') {
         picker.showPicker();
@@ -2082,24 +2317,10 @@
     $$('[data-sch-mode]').forEach((b) =>
       b.addEventListener('click', () => {
         state.schMode = b.dataset.schMode;
+        window.scrollTo({ top: 0, behavior: 'instant' });
         renderSchedule();
       })
     );
-    $('#btn-prev-week').addEventListener('click', () => {
-      state.weekStart.setDate(state.weekStart.getDate() - 7);
-      state.selectedDate.setDate(state.selectedDate.getDate() - 7);
-      renderSchedule();
-    });
-    $('#btn-next-week').addEventListener('click', () => {
-      state.weekStart.setDate(state.weekStart.getDate() + 7);
-      state.selectedDate.setDate(state.selectedDate.getDate() + 7);
-      renderSchedule();
-    });
-    $('#btn-today-week').addEventListener('click', () => {
-      state.selectedDate = new Date();
-      state.weekStart = getMonday(new Date());
-      renderSchedule();
-    });
     $('#btn-prev-month').addEventListener('click', () => {
       state.selectedDate = new Date(state.selectedDate.getFullYear(), state.selectedDate.getMonth() - 1, 1);
       state.weekStart = getMonday(state.selectedDate);
@@ -2110,6 +2331,10 @@
       state.weekStart = getMonday(state.selectedDate);
       renderSchedule();
     });
+    $('#btn-scroll-top').addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    window.addEventListener('scroll', updateWeekScrollUI, { passive: true });
 
     // Attendance controls
     $('#btn-add-attendance').addEventListener('click', () => openAttendanceModal());
@@ -2180,6 +2405,8 @@
     // Profile & Backup
     $('#btn-profile-edit').addEventListener('click', openProfileModal);
     $('#btn-manage-semesters').addEventListener('click', openSemesterModal);
+    const themeBtn = $('#btn-open-theme');
+    if (themeBtn) themeBtn.addEventListener('click', openThemeModal);
     $('#btn-export-json').addEventListener('click', exportJSON);
     $('#btn-import-json').addEventListener('click', () => $('#import-file-input').click());
     $('#import-file-input').addEventListener('change', (e) => {
@@ -2236,6 +2463,7 @@
   }
 
   // Khởi chạy
+  applyTheme(data.themeColor || '#E6001F');
   bindEvents();
   renderAll();
 })();

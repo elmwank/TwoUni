@@ -1,4 +1,8 @@
 :root {
+  --theme: #e6001f;
+  --theme-soft: rgba(230, 0, 31, 0.12);
+  --theme-line: rgba(230, 0, 31, 0.45);
+  --theme-shadow: rgba(230, 0, 31, 0.28);
   --primary: #0a58ca;
   --primary-light: #0e6df2;
   --primary-dark: #063d91;
@@ -1050,7 +1054,7 @@ button {
 }
 
 .oneuni-red-header {
-  background: #e6001f;
+  background: var(--theme);
   color: #fff;
   padding: calc(14px + env(safe-area-inset-top, 0px)) 14px 14px;
   display: grid;
@@ -1160,10 +1164,10 @@ button {
 }
 
 .oneuni-seg-btn.active {
-  background: #e6001f;
+  background: var(--theme);
   color: #ffffff;
   font-weight: 700;
-  box-shadow: 0 2px 6px rgba(230, 0, 31, 0.28);
+  box-shadow: 0 2px 6px var(--theme-shadow);
 }
 
 .oneuni-schedule-body {
@@ -1200,7 +1204,7 @@ button {
 }
 
 .ou-card.is-exam::before {
-  background: #e6001f;
+  background: var(--theme);
 }
 
 .ou-card.is-online::before {
@@ -1416,12 +1420,12 @@ button {
 }
 
 .month-cell.today {
-  border: 1.5px solid #e6001f;
-  color: #e6001f;
+  border: 1.5px solid var(--theme);
+  color: var(--theme);
 }
 
 .month-cell.selected {
-  background: #e6001f;
+  background: var(--theme);
   color: #fff;
   font-weight: 700;
 }
@@ -1490,8 +1494,8 @@ button {
   display: none;
 }
 
-.oneuni-bottom-nav .nav-item.active {
-  color: #e6001f;
+.bottom-nav.oneuni-bottom-nav .nav-item.active {
+  color: var(--theme);
   font-weight: 700;
 }
 
@@ -1532,7 +1536,247 @@ button {
 
 .ou-card.att-present::before { background: #0fa97f; }
 .ou-card.att-late::before { background: #f59e0b; }
-.ou-card.att-absent::before { background: #e6001f; }
+.ou-card.att-absent::before { background: var(--theme); }
+
+/* ==================== TUẦN GIỐNG HÌNH 1 & CUỘN GIỐNG HÌNH 2 ==================== */
+.date-drop-texts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  line-height: 1.2;
+}
+
+.week-sub-range {
+  font-size: 12px;
+  font-weight: 500;
+  color: #6b7280;
+  margin-top: 2px;
+}
+
+.ou-week-strip-wrap {
+  background: #ffffff;
+  padding: 2px 12px 12px;
+  border-bottom: 1px solid #eef0f4;
+  overflow: hidden;
+  max-height: 92px;
+  opacity: 1;
+  transition: max-height 0.22s ease, opacity 0.18s ease, padding 0.22s ease;
+}
+
+.ou-week-strip-wrap.collapsed {
+  max-height: 0;
+  opacity: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-bottom-color: transparent;
+}
+
+.ou-week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.ou-day-tile {
+  background: #f6f7f9;
+  border-radius: 12px;
+  padding: 8px 2px 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 62px;
+  transition: background 0.15s, transform 0.1s;
+}
+
+.ou-day-tile:active {
+  transform: scale(0.95);
+}
+
+.ou-day-tile .dt-name {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #4b5563;
+}
+
+.ou-day-tile.is-weekend .dt-name {
+  color: var(--theme);
+}
+
+.ou-day-tile .dt-num {
+  font-size: 16px;
+  font-weight: 700;
+  color: #111827;
+  line-height: 1.15;
+}
+
+.ou-day-tile .dt-bar {
+  width: 14px;
+  height: 3px;
+  border-radius: 99px;
+  background: transparent;
+  margin-top: 1px;
+}
+
+.ou-day-tile.has-event .dt-bar {
+  background: var(--theme-line);
+}
+
+.ou-day-tile.active {
+  background: var(--theme);
+  box-shadow: 0 4px 12px var(--theme-shadow);
+}
+
+.ou-day-tile.active .dt-name,
+.ou-day-tile.active .dt-num {
+  color: #ffffff;
+}
+
+.ou-day-tile.active .dt-bar {
+  background: transparent;
+}
+
+/* Tiêu đề nhóm ngày trong chế độ Tuần (Hình 1) */
+.ou-day-divider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 0 6px;
+}
+
+.ou-day-divider:first-child {
+  margin-top: 2px;
+}
+
+.ou-day-divider::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  right: -14px;
+  top: 50%;
+  height: 1px;
+  background: #e5e7eb;
+  z-index: 0;
+}
+
+.ou-day-pill {
+  position: relative;
+  z-index: 1;
+  background: var(--theme);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 5px 14px;
+  border-radius: 999px;
+  box-shadow: 0 2px 8px var(--theme-shadow);
+  white-space: nowrap;
+}
+
+.ou-day-count {
+  position: relative;
+  z-index: 1;
+  background: #f6f7f9;
+  padding-left: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #6b7280;
+  white-space: nowrap;
+}
+
+/* Floating pill khi cuộn xuống (Hình 2) */
+.ou-floating-pill {
+  position: fixed;
+  top: calc(122px + env(safe-area-inset-top, 0px));
+  left: max(14px, calc(50% - 226px));
+  z-index: 38;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--theme);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 7px 14px;
+  border-radius: 999px;
+  box-shadow: 0 6px 18px var(--theme-shadow);
+  pointer-events: none;
+  animation: fadeIn 0.16s ease;
+}
+
+.ou-floating-pill .fp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35);
+}
+
+/* Nút tròn cuộn lên đầu trang (Hình 2) */
+.ou-scroll-top-btn {
+  position: fixed;
+  right: max(18px, calc(50% - 222px));
+  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 16px);
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #1f2937;
+  border: 1px solid #eceef2;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 45;
+  transition: transform 0.15s;
+}
+
+.ou-scroll-top-btn:active {
+  transform: scale(0.92);
+}
+
+.ou-scroll-top-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Bộ chọn màu chủ đạo */
+.theme-swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.swatch-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px;
+  border-radius: 12px;
+  border: 1.5px solid #e5e7eb;
+  background: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #374151;
+}
+
+.swatch-btn.active {
+  border-color: var(--theme);
+  background: var(--theme-soft);
+  color: var(--theme);
+}
+
+.swatch-circle {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+}
 
 /* ==================== EMPTY STATE ==================== */
 .empty-state {

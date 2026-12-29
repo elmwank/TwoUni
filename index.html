@@ -169,8 +169,11 @@
         </header>
 
         <div class="oneuni-control-bar">
-          <button class="date-dropdown-btn" id="btn-pick-date-dropdown" aria-label="Chọn ngày">
-            <span id="current-date-label">Th 2, 28/12/2026</span>
+          <button class="date-dropdown-btn" id="btn-pick-date-dropdown" aria-label="Chọn ngày hoặc tuần">
+            <div class="date-drop-texts">
+              <span id="current-date-label">Th 2, 28/12/2026</span>
+              <span id="current-week-sub" class="week-sub-range hidden">28/12 - 03/01/2027</span>
+            </div>
             <svg viewBox="0 0 20 20" fill="currentColor" class="caret-icon"><path d="M5.5 7.5L10 12l4.5-4.5H5.5z"/></svg>
           </button>
           <input type="date" id="hidden-date-picker" class="hidden-date-input" aria-hidden="true" />
@@ -181,22 +184,27 @@
             <button class="oneuni-seg-btn" data-sch-mode="month">Tháng</button>
           </div>
         </div>
+
+        <!-- Dải 7 ngày ở chế độ Tuần (tự thu gọn khi cuộn xuống) -->
+        <div class="ou-week-strip-wrap hidden" id="ou-week-strip-wrap">
+          <div class="ou-week-strip" id="day-strip"></div>
+        </div>
       </div>
 
+      <!-- Pill ngày nổi khi cuộn xuống ở chế độ Tuần (Hình 2) -->
+      <div class="ou-floating-pill hidden" id="ou-floating-pill">
+        <span class="fp-dot"></span>
+        <span id="ou-floating-pill-text">Th 2, 28/12 • 1 ca học</span>
+      </div>
+
+      <!-- Nút tròn cuộn lên đầu trang (Hình 2) -->
+      <button class="ou-scroll-top-btn hidden" id="btn-scroll-top" aria-label="Cuộn lên đầu trang">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 19V5M6 11l6-6 6 6"/>
+        </svg>
+      </button>
+
       <div class="view-body oneuni-schedule-body">
-        <!-- Điều hướng tuần (chỉ hiện ở chế độ Tuần) -->
-        <div class="week-nav card hidden" id="week-nav-box">
-          <button class="nav-arrow" id="btn-prev-week" aria-label="Tuần trước">‹</button>
-          <div class="week-nav-center">
-            <strong id="week-range-label">Tuần hiện tại</strong>
-            <button class="link-btn-xs" id="btn-today-week">Về hôm nay</button>
-          </div>
-          <button class="nav-arrow" id="btn-next-week" aria-label="Tuần sau">›</button>
-        </div>
-
-        <!-- Dải 7 ngày (chỉ hiện ở chế độ Tuần) -->
-        <div class="day-strip hidden" id="day-strip"></div>
-
         <!-- Lịch tháng (chỉ hiện ở chế độ Tháng) -->
         <div class="month-card card hidden" id="month-calendar-box">
           <div class="month-nav">
@@ -400,6 +408,11 @@
           <button class="menu-row" id="btn-manage-semesters">
             <span class="menu-icon bg-indigo">K</span>
             <span class="menu-text">Quản lý danh sách học kỳ</span>
+            <span class="menu-chevron">›</span>
+          </button>
+          <button class="menu-row" id="btn-open-theme">
+            <span class="menu-icon" id="profile-theme-dot" style="background:var(--theme-soft);color:var(--theme);">●</span>
+            <span class="menu-text">Màu sắc giao diện</span>
             <span class="menu-chevron">›</span>
           </button>
         </section>
