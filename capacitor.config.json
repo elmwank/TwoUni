@@ -1,0 +1,10 @@
+{
+  "appId": "com.twouni.app",
+  "appName": "TwoUni",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#E6001F"
+  }
+}

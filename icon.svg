@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0E6DF2"/>
+      <stop offset="100%" stop-color="#043A8C"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g fill="#ffffff">
+    <path d="M256 112L96 188l160 76 132-62.7V300h32V188L256 112z"/>
+    <path d="M156 238v76c0 34 45 62 100 62s100-28 100-62v-76l-100 47.5L156 238z" opacity="0.92"/>
+  </g>
+  <text x="256" y="446" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="60" font-weight="800" fill="#ffffff" letter-spacing="2">TwoUni</text>
+</svg>

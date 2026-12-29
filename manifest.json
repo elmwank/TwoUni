@@ -1,0 +1,19 @@
+{
+  "name": "TwoUni - Quản lý lịch học",
+  "short_name": "TwoUni",
+  "description": "Ứng dụng quản lý thời khóa biểu, lịch thi, điểm danh, bảng điểm, học phí và thông báo do bạn tự xếp lịch.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0A58CA",
+  "theme_color": "#0A58CA",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
