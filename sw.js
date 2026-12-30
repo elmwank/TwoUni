@@ -1,4 +1,4 @@
-const CACHE_NAME = 'oneuni-personal-v1';
+const CACHE_NAME = 'twouni-v2.0.0';
 const ASSETS = [
   './',
   './index.html',

@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -12,6 +15,13 @@ jobs:
     steps:
       - name: Lấy mã nguồn
         uses: actions/checkout@v4
+
+      - name: Đọc phiên bản từ package.json
+        id: pkg
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Cài đặt Node.js 20
         uses: actions/setup-node@v4
@@ -35,7 +45,10 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Tô đỏ thanh trạng thái Android (Status Bar)
+      - name: Cập nhật màu Status Bar & Version Android
+        env:
+          APP_VER: ${{ steps.pkg.outputs.version }}
+          BUILD_NUM: ${{ github.run_number }}
         run: |
           python3 - <<'EOF'
           import os, re
@@ -53,7 +66,18 @@ jobs:
                   content = content.replace("</style>", extra + "</style>", 1)
                   with open(styles_path, "w", encoding="utf-8") as f:
                       f.write(content)
-          print("Updated styles.xml successfully")
+
+          gradle_path = "android/app/build.gradle"
+          if os.path.exists(gradle_path):
+              with open(gradle_path, "r", encoding="utf-8") as f:
+                  g = f.read()
+              ver = os.environ.get("APP_VER", "2.0.0")
+              bnum = os.environ.get("BUILD_NUM", "2")
+              g = re.sub(r'versionCode\s+\d+', f'versionCode {bnum}', g, count=1)
+              g = re.sub(r'versionName\s+"[^"]+"', f'versionName "{ver}"', g, count=1)
+              with open(gradle_path, "w", encoding="utf-8") as f:
+                  f.write(g)
+          print("Updated styles.xml and build.gradle")
           EOF
 
       - name: Build file APK (debug)
@@ -62,9 +86,25 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
+      - name: Đổi tên file APK thành TwoUni.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk TwoUni.apk
+
       - name: Tải lên Artifact TwoUni-APK
         uses: actions/upload-artifact@v4
         with:
           name: TwoUni-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: TwoUni.apk
           retention-days: 30
+
+      - name: Xuất bản GitHub Release (để app tự thông báo cập nhật)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.pkg.outputs.tag }}
+          name: TwoUni ${{ steps.pkg.outputs.tag }}
+          body: |
+            Bản phát hành tự động TwoUni **${{ steps.pkg.outputs.tag }}** (build #${{ github.run_number }}).
+            Tải trực tiếp file **TwoUni.apk** bên dưới để cài đặt / cập nhật mà không cần giải nén zip.
+          files: TwoUni.apk
+          make_latest: "true"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

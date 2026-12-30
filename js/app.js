@@ -2,6 +2,8 @@
   'use strict';
 
   const STORAGE_KEY = window.ONEUNI_STORAGE_KEY || 'oneuni_personal_data_v1';
+  const APP_VERSION = '2.0.0';
+  const GITHUB_REPO = 'elmwank/TwoUni';
 
   // ==================== TIỆN ÍCH ====================
   const $ = (sel) => document.querySelector(sel);
@@ -2581,6 +2583,67 @@
     });
   }
 
+  // ==================== KIỂM TRA CẬP NHẬT TỪ GITHUB RELEASES ====================
+  function compareVersions(a, b) {
+    const pa = String(a || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+    const pb = String(b || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+      const na = pa[i] || 0;
+      const nb = pb[i] || 0;
+      if (na > nb) return 1;
+      if (na < nb) return -1;
+    }
+    return 0;
+  }
+
+  async function checkForUpdates(manual = false) {
+    try {
+      const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
+        headers: { Accept: 'application/vnd.github+json' },
+        cache: 'no-store'
+      });
+      if (!res.ok) {
+        if (manual) {
+          showToast(res.status === 404 ? 'Chưa có bản Release nào trên GitHub.' : 'Không thể kiểm tra cập nhật lúc này.');
+        }
+        return;
+      }
+      const rel = await res.json();
+      const latestTag = String(rel.tag_name || '').trim();
+      const latestVer = latestTag.replace(/^v/i, '');
+
+      if (!latestVer || compareVersions(latestVer, APP_VERSION) <= 0) {
+        if (manual) showToast(`Bạn đang dùng phiên bản mới nhất (v${APP_VERSION})!`);
+        return;
+      }
+
+      const apkAsset = Array.isArray(rel.assets)
+        ? rel.assets.find((a) => String(a.name || '').toLowerCase().endsWith('.apk'))
+        : null;
+      const downloadUrl = apkAsset ? apkAsset.browser_download_url : rel.html_url;
+      const notes = String(rel.body || 'Có bản cập nhật mới với cải tiến và sửa lỗi.').trim();
+
+      const html = `
+        <div class="preview-box" style="background:var(--theme-soft);color:var(--theme);text-align:center;">
+          Đã có phiên bản mới: <strong>v${esc(latestVer)}</strong><br/>
+          <span style="font-size:12px;color:#4b5563;">(Phiên bản hiện tại: v${APP_VERSION})</span>
+        </div>
+        <div class="item-note" style="margin-bottom:14px;white-space:pre-line;font-size:13px;">${esc(notes)}</div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" id="upd-later">Để sau</button>
+          <a class="btn-primary" id="upd-download" href="${esc(downloadUrl)}" target="_blank" rel="noopener" style="background:var(--theme);text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;">Tải TwoUni.apk</a>
+        </div>
+      `;
+
+      openModal('Có bản cập nhật mới!', html, (body) => {
+        body.querySelector('#upd-later').addEventListener('click', closeModal);
+      });
+    } catch (e) {
+      if (manual) showToast('Không có kết nối mạng để kiểm tra cập nhật.');
+    }
+  }
+
   // ==================== SAO LƯU & KHÔI PHỤC ====================
   function exportJSON() {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -2968,6 +3031,13 @@
       renderAll();
       showToast('Đã nạp lại dữ liệu mẫu.');
     });
+    const checkUpdBtn = $('#btn-check-update');
+    if (checkUpdBtn) {
+      checkUpdBtn.addEventListener('click', () => {
+        showToast('Đang kiểm tra bản cập nhật...');
+        checkForUpdates(true);
+      });
+    }
     $('#btn-clear-schedules').addEventListener('click', () => {
       if (!confirm('Bạn chắc chắn muốn xóa toàn bộ lịch học và lịch thi? (Hồ sơ, điểm số, học phí vẫn được giữ nguyên.)')) return;
       data.schedules = [];
@@ -3020,4 +3090,7 @@
   applyTheme(data.themeColor || '#133A7C');
   bindEvents();
   renderAll();
+
+  // Tự động kiểm tra bản cập nhật mới từ GitHub Releases sau khi mở app
+  setTimeout(() => checkForUpdates(false), 2500);
 })();
