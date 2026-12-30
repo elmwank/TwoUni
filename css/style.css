@@ -1787,6 +1787,89 @@ button {
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
 }
 
+/* ==================== NHẬP LỊCH TỪ CTUET ==================== */
+.ctuet-paste-box {
+  border: 2px dashed var(--theme-line);
+  border-radius: 12px;
+  background: var(--theme-soft);
+  padding: 12px;
+  min-height: 92px;
+  max-height: 150px;
+  overflow-y: auto;
+  font-size: 13px;
+  color: #374151;
+  outline: none;
+  margin-bottom: 10px;
+}
+
+.ctuet-paste-box:empty::before {
+  content: attr(data-placeholder);
+  color: #6b7280;
+  font-style: italic;
+}
+
+.ctuet-preview-item {
+  border: 1px solid #e5e7eb;
+  border-left: 4px solid #0fa97f;
+  border-radius: 11px;
+  padding: 9px 10px;
+  margin-bottom: 8px;
+  background: #ffffff;
+  font-size: 12.5px;
+}
+
+.ctuet-preview-item.is-exam {
+  border-left-color: var(--theme);
+}
+
+.ctuet-preview-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.ctuet-preview-head label {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-weight: 700;
+  color: #111827;
+  cursor: pointer;
+}
+
+.ctuet-preview-head input[type="checkbox"] {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--theme);
+  flex-shrink: 0;
+}
+
+.ctuet-preview-meta {
+  color: #4b5563;
+  margin-left: 23px;
+  line-height: 1.4;
+}
+
+.ctuet-preview-date-row {
+  margin-left: 23px;
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ctuet-preview-date-row input[type="date"],
+.ctuet-preview-date-row select {
+  padding: 4px 8px;
+  font-size: 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 7px;
+  background: #f9fafb;
+}
+
 /* ==================== EMPTY STATE ==================== */
 .empty-state {
   background: var(--card);

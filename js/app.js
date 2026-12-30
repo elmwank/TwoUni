@@ -1000,9 +1000,11 @@
     const html = `
       <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;">
         <button class="btn-primary" id="menu-add-sch" style="background:var(--theme);">+ Xếp lịch học mới</button>
+        <button class="btn-secondary" id="menu-import-ctuet">⇩ Nhập lịch từ CTUET</button>
         <button class="btn-secondary" id="menu-add-exam">+ Thêm lịch thi mới</button>
         <button class="btn-secondary" id="menu-theme-color">Đổi màu sắc giao diện</button>
         <button class="btn-secondary" id="menu-go-today">Về ngày hôm nay</button>
+        <button class="btn-act danger" id="menu-clear-schedules" style="padding:10px 14px;border-radius:12px;font-size:13.5px;">Xóa toàn bộ lịch học &amp; lịch thi</button>
       </div>
       <div class="form-group">
         <label>Lọc theo học kỳ</label>
@@ -1024,6 +1026,10 @@
         closeModal();
         openScheduleModal(null, state.selectedDate);
       });
+      body.querySelector('#menu-import-ctuet').addEventListener('click', () => {
+        closeModal();
+        openCtuetImportModal();
+      });
       body.querySelector('#menu-add-exam').addEventListener('click', () => {
         closeModal();
         openExamModal();
@@ -1037,6 +1043,15 @@
         state.weekStart = getMonday(new Date());
         closeModal();
         renderSchedule();
+      });
+      body.querySelector('#menu-clear-schedules').addEventListener('click', () => {
+        if (!confirm('Bạn chắc chắn muốn xóa toàn bộ lịch học và lịch thi? (Hồ sơ, điểm số, học phí vẫn được giữ nguyên.)')) return;
+        data.schedules = [];
+        data.exams = [];
+        saveData();
+        closeModal();
+        renderAll();
+        showToast('Đã xóa toàn bộ lịch học và lịch thi.');
       });
       body.querySelector('#menu-sem-filter').addEventListener('change', (e) => {
         state.schSemester = e.target.value;
@@ -2187,6 +2202,385 @@
     openModal('Quản lý học kỳ', '', renderBody);
   }
 
+  // ==================== NHẬP LỊCH NHANH TỪ TRANG CTUET ====================
+  function dmyToIso(dmy) {
+    const m = String(dmy || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
+    if (!m) return '';
+    return `${m[3]}-${m[2]}-${m[1]}`;
+  }
+
+  function parseCtuetBlockText(text, fallbackDate, extraHint = '') {
+    const lines = String(text || '')
+      .replace(/\r/g, '\n')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length === 0) return null;
+
+    const fullText = lines.join('\n');
+    const tietMatch = fullText.match(/Tiết\s*:\s*(\d+)\s*(?:-\s*(\d+))?/i);
+    if (!tietMatch) return null;
+
+    const startPeriod = Number(tietMatch[1]);
+    const endPeriod = tietMatch[2] ? Number(tietMatch[2]) : startPeriod;
+    const range = getTimeRangeForPeriods(startPeriod, endPeriod);
+
+    const roomMatch = fullText.match(/Phòng\s*:\s*([\s\S]*?)(?=\s*(?:GV|Giảng\s*viên|Ghi\s*chú|Nhóm|Link|Tiết)\s*:|\n|$)/i);
+    const gvMatch = fullText.match(/(?:GV|Giảng\s*viên)\s*:\s*([\s\S]*?)(?=\s*(?:Phòng|Tiết|Ghi\s*chú|Nhóm|Link)\s*:|\n|$)/i);
+
+    // Dòng đầu tiên thường là "Tên môn" + mã lớp HP (VD: Kỹ thuật pin mặt trờiKTNL2311 - 010100277401)
+    let firstLine = lines.find((l) => !/^(Tiết|Phòng|GV|Giảng viên|Ghi chú|Nhóm|Link)\s*:/i.test(l)) || lines[0];
+    let subject = firstLine;
+    let code = '';
+
+    const codeMatch = firstLine.match(/^(.*?)\s*([A-ZÀ-Ỹa-z0-9]{2,}\d+[A-Z0-9]*\s*-\s*(\d{6,}))\s*$/);
+    if (codeMatch) {
+      subject = codeMatch[1].trim();
+      code = codeMatch[3].trim();
+    } else {
+      const altCode = fullText.match(/-\s*(\d{8,})/);
+      if (altCode) code = altCode[1].trim();
+      subject = subject.replace(/\s*[A-Z]{2,}\d+[A-Z0-9]*\s*-\s*\d{6,}.*$/, '').trim();
+    }
+    if (!subject) return null;
+
+    const combinedHint = `${extraHint} ${fullText}`.toLowerCase();
+    let kind = 'study';
+    let type = 'Lý thuyết';
+    if (/lịch thi|thi\s+kết\s+thúc|color-lich-thi|bg-exam|f5a623/i.test(combinedHint)) {
+      kind = 'exam';
+    } else if (/trực tuyến|online|teams|zoom|google meet/i.test(combinedHint)) {
+      type = 'Trực tuyến';
+    } else if (/thực hành|\(th\)|lab/i.test(combinedHint)) {
+      type = 'Thực hành';
+    }
+
+    return {
+      selected: true,
+      kind,
+      type,
+      subject,
+      code,
+      specificDate: fallbackDate || toISODate(state.selectedDate),
+      startPeriod,
+      endPeriod,
+      startTime: range.startTime,
+      endTime: range.endTime,
+      room: roomMatch ? roomMatch[1].trim() : '',
+      teacher: gvMatch ? gvMatch[1].trim() : '',
+      note: ''
+    };
+  }
+
+  function parseCtuetHtml(html) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, 'text/html');
+    const tables = Array.from(doc.querySelectorAll('table'));
+    const results = [];
+
+    for (const table of tables) {
+      const rows = Array.from(table.querySelectorAll('tr'));
+      if (rows.length < 2) continue;
+
+      // Tìm dòng tiêu đề chứa các ngày dd/mm/yyyy
+      let colDates = [];
+      let headerIdx = -1;
+      for (let r = 0; r < rows.length; r++) {
+        const cells = Array.from(rows[r].querySelectorAll('th, td'));
+        const datesInRow = cells.map((c) => dmyToIso(c.textContent));
+        if (datesInRow.filter(Boolean).length >= 5) {
+          colDates = datesInRow;
+          headerIdx = r;
+          break;
+        }
+      }
+      if (headerIdx < 0) continue;
+
+      for (let r = headerIdx + 1; r < rows.length; r++) {
+        const cells = Array.from(rows[r].querySelectorAll('td, th'));
+        if (cells.length < 2) continue;
+        // Cột 0 là Ca học (Sáng/Chiều/Tối), các cột sau ứng với từng ngày
+        for (let c = 1; c < cells.length; c++) {
+          const cell = cells[c];
+          const dateIso = colDates[c] || '';
+          const blocks = Array.from(cell.querySelectorAll('.content, .item, [class*="lich"], [class*="color"]'));
+          if (blocks.length > 0) {
+            blocks.forEach((b) => {
+              const raw = (b.innerText || b.textContent || '').trim();
+              if (!/Tiết\s*:/i.test(raw)) return;
+              // Tránh trùng nếu node cha & con cùng match
+              if (blocks.some((other) => other !== b && other.contains(b))) return;
+              const parsed = parseCtuetBlockText(raw, dateIso, `${b.className} ${b.getAttribute('style') || ''}`);
+              if (parsed) results.push(parsed);
+            });
+          } else {
+            const raw = (cell.innerText || cell.textContent || '').trim();
+            if (/Tiết\s*:/i.test(raw)) {
+              const parsed = parseCtuetBlockText(raw, dateIso, `${cell.className} ${cell.getAttribute('style') || ''}`);
+              if (parsed) results.push(parsed);
+            }
+          }
+        }
+      }
+      if (results.length > 0) return { items: results, dates: colDates.filter(Boolean), mode: 'html' };
+    }
+    return null;
+  }
+
+  function parseCtuetPlainText(text) {
+    const cleaned = String(text || '').replace(/\r/g, '\n');
+    const allDates = [];
+    const dateRegex = /(\d{2}\/\d{2}\/\d{4})/g;
+    let dm;
+    while ((dm = dateRegex.exec(cleaned)) !== null) {
+      const iso = dmyToIso(dm[1]);
+      if (iso && !allDates.includes(iso)) allDates.push(iso);
+    }
+
+    const lines = cleaned.split('\n').map((l) => l.trim()).filter(Boolean);
+    const items = [];
+    const skipLine = /^(Tất cả|Ca học|Sáng|Chiều|Tối|Thứ\s*\d|Chủ nhật|Lịch học|Lịch thi|Lịch tạm|Lưu ý|ĐĂNG KÝ|THÔNG TIN|HỌC TẬP|HỌC PHÍ|Trang chủ|Tin tức)/i;
+
+    for (let i = 0; i < lines.length; i++) {
+      if (!/^Tiết\s*:/i.test(lines[i])) continue;
+      // Tìm dòng tiêu đề môn học ngay trước dòng "Tiết:"
+      let titleLine = '';
+      for (let back = i - 1; back >= Math.max(0, i - 3); back--) {
+        if (!skipLine.test(lines[back]) && !/^(Phòng|GV|Giảng viên)\s*:/i.test(lines[back])) {
+          titleLine = lines[back];
+          break;
+        }
+      }
+      const chunk = [titleLine, lines[i]];
+      for (let fwd = i + 1; fwd < Math.min(lines.length, i + 4); fwd++) {
+        if (/^(Phòng|GV|Giảng viên)\s*:/i.test(lines[fwd])) {
+          chunk.push(lines[fwd]);
+        } else {
+          break;
+        }
+      }
+      const parsed = parseCtuetBlockText(chunk.join('\n'), allDates[0] || toISODate(state.selectedDate));
+      if (parsed) items.push(parsed);
+    }
+
+    return { items, dates: allDates, mode: 'text' };
+  }
+
+  function openCtuetImportModal() {
+    let parsedItems = [];
+    let availableDates = [];
+    let parseMode = 'text';
+
+    const html = `
+      <p style="font-size:12.5px;color:#4b5563;margin-bottom:8px;">
+        Mở <b>sinhvien.ctuet.edu.vn/lich-theo-tuan.html</b> → bôi đen &amp; <b>Copy bảng lịch</b> (Ctrl+C) → dán (Ctrl+V) vào khung bên dưới:
+      </p>
+      <div
+        id="ctuet-paste-box"
+        class="ctuet-paste-box"
+        contenteditable="true"
+        data-placeholder="Chạm vào đây rồi dán (Ctrl+V) bảng lịch từ trang CTUET..."
+      ></div>
+      <div id="ctuet-parse-status" class="muted-sm" style="margin-bottom:10px;"></div>
+      <div id="ctuet-preview-list" style="max-height:260px;overflow-y:auto;"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="modal-cancel">Đóng</button>
+        <button type="button" class="btn-primary" id="ctuet-save-btn" style="background:var(--theme);" disabled>Lưu vào TwoUni</button>
+      </div>
+    `;
+
+    openModal('Nhập lịch từ trang CTUET', html, (body) => {
+      const box = body.querySelector('#ctuet-paste-box');
+      const statusEl = body.querySelector('#ctuet-parse-status');
+      const previewEl = body.querySelector('#ctuet-preview-list');
+      const saveBtn = body.querySelector('#ctuet-save-btn');
+
+      body.querySelector('#modal-cancel').addEventListener('click', closeModal);
+
+      function renderPreview() {
+        if (parsedItems.length === 0) {
+          previewEl.innerHTML = '';
+          saveBtn.disabled = true;
+          saveBtn.textContent = 'Lưu vào TwoUni';
+          return;
+        }
+        const selectedCount = parsedItems.filter((x) => x.selected).length;
+        saveBtn.disabled = selectedCount === 0;
+        saveBtn.textContent = `Lưu ${selectedCount} buổi vào TwoUni`;
+
+        const dateWarning = parseMode === 'text'
+          ? '⚠️ Bạn đang dán văn bản thuần (mất cột Thứ). Hãy chọn lại đúng ngày cho từng môn bên dưới!'
+          : `✅ Đã đọc chính xác bảng HTML CTUET (${parsedItems.length} buổi, tự khớp đúng Thứ & Ngày).`;
+        statusEl.textContent = dateWarning;
+
+        previewEl.innerHTML = parsedItems
+          .map((item, idx) => {
+            const dow = item.specificDate ? dayNameShortComma(parseISODate(item.specificDate).getDay()) : '';
+            const dayOpts = availableDates.length
+              ? availableDates
+                  .map((iso) => {
+                    const dd = parseISODate(iso);
+                    const lbl = `${dayNameShortComma(dd.getDay())} ${formatShortDate(dd)}`;
+                    return `<option value="${iso}" ${iso === item.specificDate ? 'selected' : ''}>${lbl}</option>`;
+                  })
+                  .join('')
+              : '';
+            return `
+              <div class="ctuet-preview-item ${item.kind === 'exam' ? 'is-exam' : ''}">
+                <div class="ctuet-preview-head">
+                  <label>
+                    <input type="checkbox" data-ctuet-chk="${idx}" ${item.selected ? 'checked' : ''} />
+                    <span>${esc(item.subject)}</span>
+                  </label>
+                  <span class="badge ${item.kind === 'exam' ? 'badge-red' : 'badge-green'}">${item.kind === 'exam' ? 'Thi' : item.type}</span>
+                </div>
+                <div class="ctuet-preview-meta">
+                  Tiết ${item.startPeriod} - ${item.endPeriod} (${item.startTime} - ${item.endTime}) • Phòng ${esc(item.room || '---')}<br/>
+                  ${item.teacher ? `GV: ${esc(item.teacher)} • ` : ''}Mã HP: ${esc(item.code || '---')}
+                </div>
+                <div class="ctuet-preview-date-row">
+                  <span style="color:#6b7280;">Ngày:</span>
+                  ${availableDates.length && parseMode === 'text'
+                    ? `<select data-ctuet-date="${idx}">${dayOpts}</select>`
+                    : `<input type="date" data-ctuet-date="${idx}" value="${esc(item.specificDate)}" />`}
+                  <span style="color:#6b7280;font-size:11.5px;">${esc(dow)}</span>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+        previewEl.querySelectorAll('[data-ctuet-chk]').forEach((chk) => {
+          chk.addEventListener('change', () => {
+            parsedItems[Number(chk.dataset.ctuetChk)].selected = chk.checked;
+            const cnt = parsedItems.filter((x) => x.selected).length;
+            saveBtn.disabled = cnt === 0;
+            saveBtn.textContent = `Lưu ${cnt} buổi vào TwoUni`;
+          });
+        });
+
+        previewEl.querySelectorAll('[data-ctuet-date]').forEach((inp) => {
+          inp.addEventListener('change', () => {
+            parsedItems[Number(inp.dataset.ctuetDate)].specificDate = inp.value;
+            renderPreview();
+          });
+        });
+      }
+
+      function handleContent(rawHtml, rawText) {
+        let res = null;
+        if (rawHtml && /<table/i.test(rawHtml)) {
+          res = parseCtuetHtml(rawHtml);
+        }
+        if (!res || res.items.length === 0) {
+          res = parseCtuetPlainText(rawText);
+        }
+        parsedItems = res.items || [];
+        availableDates = res.dates || [];
+        parseMode = res.mode || 'text';
+        if (parsedItems.length === 0) {
+          statusEl.textContent = 'Chưa nhận diện được lịch học. Hãy đảm bảo đoạn dán có dòng "Tiết: ... - ...".';
+        }
+        renderPreview();
+      }
+
+      box.addEventListener('paste', (e) => {
+        const htmlData = e.clipboardData ? e.clipboardData.getData('text/html') : '';
+        const textData = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+        setTimeout(() => {
+          handleContent(htmlData || box.innerHTML, textData || box.innerText);
+        }, 0);
+      });
+
+      box.addEventListener('input', () => {
+        if (!box.innerText.trim()) {
+          parsedItems = [];
+          statusEl.textContent = '';
+          renderPreview();
+        }
+      });
+
+      saveBtn.addEventListener('click', () => {
+        let added = 0;
+        let skipped = 0;
+        parsedItems
+          .filter((x) => x.selected)
+          .forEach((item) => {
+            const dObj = parseISODate(item.specificDate) || new Date();
+            if (item.kind === 'exam') {
+              const dup = data.exams.some(
+                (ex) => ex.date === item.specificDate && ex.subject === item.subject && ex.startTime === item.startTime
+              );
+              if (dup) {
+                skipped++;
+                return;
+              }
+              data.exams.push({
+                id: genId('ex'),
+                semester: data.currentSemester,
+                code: item.code,
+                subject: item.subject,
+                date: item.specificDate,
+                startTime: item.startTime,
+                duration: '90 phút',
+                format: 'Thi kết thúc',
+                room: item.room,
+                seat: '',
+                note: item.note
+              });
+              added++;
+            } else {
+              const dup = data.schedules.some(
+                (s) =>
+                  !s.repeatWeekly &&
+                  s.specificDate === item.specificDate &&
+                  s.subject === item.subject &&
+                  Number(s.startPeriod) === Number(item.startPeriod)
+              );
+              if (dup) {
+                skipped++;
+                return;
+              }
+              data.schedules.push({
+                id: genId('sch'),
+                semester: data.currentSemester,
+                code: item.code,
+                subject: item.subject,
+                type: item.type,
+                repeatWeekly: false,
+                dayOfWeek: dObj.getDay(),
+                specificDate: item.specificDate,
+                startPeriod: item.startPeriod,
+                endPeriod: item.endPeriod,
+                startTime: item.startTime,
+                endTime: item.endTime,
+                room: item.room,
+                teacher: item.teacher,
+                note: item.note
+              });
+              added++;
+            }
+          });
+
+        if (added > 0 && parsedItems[0] && parsedItems[0].specificDate) {
+          const firstD = parseISODate(parsedItems[0].specificDate);
+          if (firstD) {
+            state.selectedDate = firstD;
+            state.weekStart = getMonday(firstD);
+          }
+        }
+        saveData();
+        closeModal();
+        switchView('schedule');
+        showToast(
+          skipped > 0
+            ? `Đã nhập ${added} buổi (bỏ qua ${skipped} buổi trùng).`
+            : `Đã nhập thành công ${added} buổi từ CTUET!`
+        );
+      });
+    });
+  }
+
   // ==================== SAO LƯU & KHÔI PHỤC ====================
   function exportJSON() {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -2207,7 +2601,80 @@
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result));
+
+        // Nếu là file trích xuất riêng từ trang CTUET thì gộp lịch (không ghi đè hồ sơ/điểm/học phí)
+        if (parsed && parsed.type === 'twouni-ctuet-export') {
+          let added = 0;
+          let skipped = 0;
+
+          (parsed.schedules || []).forEach((s) => {
+            // Tự tách nếu file JSON cũ bị dính "GV: ..." vào trong trường room
+            let room = String(s.room || '').trim();
+            let teacher = String(s.teacher || '').trim();
+            const stuckGv = room.match(/^(.*?)\s*(?:GV|Giảng\s*viên)\s*:\s*(.+)$/i);
+            if (stuckGv) {
+              room = stuckGv[1].trim();
+              if (!teacher) teacher = stuckGv[2].trim();
+            }
+
+            const dup = data.schedules.some(
+              (x) =>
+                !x.repeatWeekly &&
+                x.specificDate === s.specificDate &&
+                x.subject === s.subject &&
+                Number(x.startPeriod) === Number(s.startPeriod)
+            );
+            if (dup) {
+              skipped++;
+              return;
+            }
+            data.schedules.push({
+              ...s,
+              room,
+              teacher,
+              id: s.id || genId('sch'),
+              semester: s.semester || data.currentSemester
+            });
+            added++;
+          });
+
+          (parsed.exams || []).forEach((ex) => {
+            const dup = data.exams.some(
+              (x) => x.date === ex.date && x.subject === ex.subject && x.startTime === ex.startTime
+            );
+            if (dup) {
+              skipped++;
+              return;
+            }
+            data.exams.push({
+              ...ex,
+              id: ex.id || genId('ex'),
+              semester: ex.semester || data.currentSemester
+            });
+            added++;
+          });
+
+          if (parsed.weekStart) {
+            const wd = parseISODate(parsed.weekStart);
+            if (wd) {
+              state.selectedDate = wd;
+              state.weekStart = getMonday(wd);
+            }
+          }
+
+          saveData();
+          switchView('schedule');
+          showToast(
+            skipped > 0
+              ? `Đã gộp ${added} lịch CTUET (bỏ qua ${skipped} lịch trùng).`
+              : `Đã nhập thành công ${added} lịch từ file JSON CTUET!`
+          );
+          return;
+        }
+
+        // Mặc định: khôi phục bản sao lưu đầy đủ của TwoUni
         data = normalizeData(parsed);
+        applyTheme(data.themeColor || '#133A7C');
         state.schSemester = data.currentSemester;
         state.examSemester = data.currentSemester;
         saveData();
@@ -2485,6 +2952,8 @@
     const themeBtn = $('#btn-open-theme');
     if (themeBtn) themeBtn.addEventListener('click', openThemeModal);
     $('#btn-export-json').addEventListener('click', exportJSON);
+    const ctuetProfileBtn = $('#btn-import-ctuet-profile');
+    if (ctuetProfileBtn) ctuetProfileBtn.addEventListener('click', openCtuetImportModal);
     $('#btn-import-json').addEventListener('click', () => $('#import-file-input').click());
     $('#import-file-input').addEventListener('change', (e) => {
       importJSON(e.target.files[0]);
@@ -2498,6 +2967,14 @@
       saveData();
       renderAll();
       showToast('Đã nạp lại dữ liệu mẫu.');
+    });
+    $('#btn-clear-schedules').addEventListener('click', () => {
+      if (!confirm('Bạn chắc chắn muốn xóa toàn bộ lịch học và lịch thi? (Hồ sơ, điểm số, học phí vẫn được giữ nguyên.)')) return;
+      data.schedules = [];
+      data.exams = [];
+      saveData();
+      renderAll();
+      showToast('Đã xóa toàn bộ lịch học và lịch thi.');
     });
     $('#btn-clear-all').addEventListener('click', () => {
       if (!confirm('Bạn chắc chắn muốn xóa toàn bộ lịch học, lịch thi, điểm số và thông báo?')) return;
