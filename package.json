@@ -1,6 +1,6 @@
 {
   "name": "twouni-app",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "TwoUni - Ứng dụng quản lý thời khóa biểu, lịch thi, điểm danh và bảng điểm tự xếp lịch.",
   "private": true,
   "scripts": {

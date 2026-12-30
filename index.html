@@ -189,9 +189,20 @@
         <div class="ou-week-strip-wrap hidden" id="ou-week-strip-wrap">
           <div class="ou-week-strip" id="day-strip"></div>
         </div>
+
+        <!-- Lịch tháng ở chế độ Tháng (tự thu gọn khi cuộn xuống giống Hình 1 & 2) -->
+        <div class="ou-month-wrap hidden" id="ou-month-wrap">
+          <div class="ou-month-card">
+            <div class="ou-month-weekdays">
+              <span>Th 2</span><span>Th 3</span><span>Th 4</span><span>Th 5</span><span>Th 6</span>
+              <span class="is-wknd">Th 7</span><span class="is-wknd">CN</span>
+            </div>
+            <div class="ou-month-grid" id="month-grid"></div>
+          </div>
+        </div>
       </div>
 
-      <!-- Pill ngày nổi khi cuộn xuống ở chế độ Tuần (Hình 2) -->
+      <!-- Pill ngày nổi khi cuộn xuống ở chế độ Tuần / Tháng (Hình 2) -->
       <div class="ou-floating-pill hidden" id="ou-floating-pill">
         <span class="fp-dot"></span>
         <span id="ou-floating-pill-text">Th 2, 28/12 • 1 ca học</span>
@@ -205,19 +216,6 @@
       </button>
 
       <div class="view-body oneuni-schedule-body">
-        <!-- Lịch tháng (chỉ hiện ở chế độ Tháng) -->
-        <div class="month-card card hidden" id="month-calendar-box">
-          <div class="month-nav">
-            <button class="nav-arrow" id="btn-prev-month" aria-label="Tháng trước">‹</button>
-            <strong id="month-title-label">Tháng 12/2026</strong>
-            <button class="nav-arrow" id="btn-next-month" aria-label="Tháng sau">›</button>
-          </div>
-          <div class="month-weekdays">
-            <span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>CN</span>
-          </div>
-          <div class="month-grid" id="month-grid"></div>
-        </div>
-
         <!-- Danh sách thẻ Lịch học / Lịch thi -->
         <div id="schedule-list" class="stack-list"></div>
       </div>

@@ -2,7 +2,7 @@
   'use strict';
 
   const STORAGE_KEY = window.ONEUNI_STORAGE_KEY || 'oneuni_personal_data_v1';
-  const APP_VERSION = '2.0.0';
+  const APP_VERSION = '2.10';
   const GITHUB_REPO = 'elmwank/TwoUni';
 
   // ==================== TIỆN ÍCH ====================
@@ -701,6 +701,7 @@
 
   function updateWeekScrollUI() {
     const stripWrap = $('#ou-week-strip-wrap');
+    const monthWrap = $('#ou-month-wrap');
     const pill = $('#ou-floating-pill');
     const topBtn = $('#btn-scroll-top');
     const y = window.scrollY || 0;
@@ -713,15 +714,17 @@
 
     if (topBtn) topBtn.classList.toggle('hidden', y < 160);
 
-    if (state.schMode !== 'week') {
+    if (state.schMode === 'day') {
       if (pill) pill.classList.add('hidden');
       if (stripWrap) stripWrap.classList.remove('collapsed');
+      if (monthWrap) monthWrap.classList.remove('collapsed');
       return;
     }
 
-    if (stripWrap) {
-      if (y > 42) stripWrap.classList.add('collapsed');
-      else if (y < 14) stripWrap.classList.remove('collapsed');
+    const activeWrap = state.schMode === 'month' ? monthWrap : stripWrap;
+    if (activeWrap) {
+      if (y > 42) activeWrap.classList.add('collapsed');
+      else if (y < 14) activeWrap.classList.remove('collapsed');
     }
 
     if (!pill) return;
@@ -747,6 +750,54 @@
     } else {
       pill.classList.add('hidden');
     }
+  }
+
+  function openMonthPickerModal() {
+    const y = state.selectedDate.getFullYear();
+    const m = state.selectedDate.getMonth();
+    const monthVal = `${y}-${String(m + 1).padStart(2, '0')}`;
+    const html = `
+      <div class="preview-box" style="text-align:center;background:var(--theme-soft);color:var(--theme);">
+        <strong>tháng ${m + 1}, ${y}</strong>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <button type="button" class="btn-secondary" style="flex:1;" id="mo-prev-btn">‹ Tháng trước</button>
+        <button type="button" class="btn-secondary" style="flex:1;" id="mo-next-btn">Tháng sau ›</button>
+      </div>
+      <button type="button" class="btn-primary" style="width:100%;margin-bottom:12px;background:var(--theme);" id="mo-today-btn">Về tháng hiện tại</button>
+      <div class="form-group">
+        <label>Hoặc chọn nhanh tháng:</label>
+        <input type="month" class="form-control" id="mo-jump-input" value="${monthVal}" />
+      </div>
+    `;
+    openModal('Chọn tháng', html, (body) => {
+      body.querySelector('#mo-prev-btn').addEventListener('click', () => {
+        state.selectedDate = new Date(y, m - 1, 1);
+        state.weekStart = getMonday(state.selectedDate);
+        closeModal();
+        renderSchedule();
+      });
+      body.querySelector('#mo-next-btn').addEventListener('click', () => {
+        state.selectedDate = new Date(y, m + 1, 1);
+        state.weekStart = getMonday(state.selectedDate);
+        closeModal();
+        renderSchedule();
+      });
+      body.querySelector('#mo-today-btn').addEventListener('click', () => {
+        state.selectedDate = new Date();
+        state.weekStart = getMonday(new Date());
+        closeModal();
+        renderSchedule();
+      });
+      body.querySelector('#mo-jump-input').addEventListener('change', (e) => {
+        const [yy, mm] = String(e.target.value || '').split('-').map(Number);
+        if (!yy || !mm) return;
+        state.selectedDate = new Date(yy, mm - 1, 1);
+        state.weekStart = getMonday(state.selectedDate);
+        closeModal();
+        renderSchedule();
+      });
+    });
   }
 
   function openWeekPickerModal() {
@@ -805,18 +856,20 @@
 
     const weekSub = $('#current-week-sub');
     const stripWrap = $('#ou-week-strip-wrap');
+    const monthWrap = $('#ou-month-wrap');
     const dayStrip = $('#day-strip');
-    const monthBox = $('#month-calendar-box');
 
     stripWrap.classList.toggle('hidden', state.schMode !== 'week');
     weekSub.classList.toggle('hidden', state.schMode !== 'week');
-    monthBox.classList.toggle('hidden', state.schMode !== 'month');
+    monthWrap.classList.toggle('hidden', state.schMode !== 'month');
 
     if (state.schMode === 'week') {
       const weekEnd = new Date(state.weekStart);
       weekEnd.setDate(weekEnd.getDate() + 6);
       $('#current-date-label').textContent = `Tuần ${getISOWeekNumber(state.weekStart)}`;
       weekSub.textContent = `${formatShortDate(state.weekStart)} - ${formatShortDate(weekEnd)}/${weekEnd.getFullYear()}`;
+    } else if (state.schMode === 'month') {
+      $('#current-date-label').textContent = `tháng ${state.selectedDate.getMonth() + 1}, ${state.selectedDate.getFullYear()}`;
     } else {
       $('#current-date-label').textContent = formatDropdownDate(state.selectedDate);
     }
@@ -920,73 +973,78 @@
       return;
     }
 
-    // Chế độ THÁNG
+    // Chế độ THÁNG (giống Hình 1 & 2)
     const year = state.selectedDate.getFullYear();
     const month = state.selectedDate.getMonth();
-    $('#month-title-label').textContent = `Tháng ${month + 1}/${year}`;
-
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
     const firstDay = new Date(year, month, 1);
     const startOffset = (firstDay.getDay() + 6) % 7; // Thứ 2 = 0
-    const gridStart = new Date(year, month, 1 - startOffset);
     const todayIso = toISODate(new Date());
     const selIso = toISODate(state.selectedDate);
 
     const cells = [];
-    for (let i = 0; i < 42; i++) {
-      const d = new Date(gridStart);
-      d.setDate(gridStart.getDate() + i);
+    for (let b = 0; b < startOffset; b++) {
+      cells.push('<span class="ou-mcell-empty"></span>');
+    }
+
+    let monthHtml = '';
+    let monthTotal = 0;
+
+    for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
+      const d = new Date(year, month, dayNum);
       const iso = toISODate(d);
-      const inMonth = d.getMonth() === month;
-      const hasStudy = getSchedulesForDate(d, state.schSemester).some(
+      const dayClasses = getSchedulesForDate(d, state.schSemester).filter(
         (s) => state.schType === 'all' || s.type === state.schType
       );
-      const hasExam = getExamsForDate(d, state.schSemester).length > 0;
+      const dayExams = getExamsForDate(d, state.schSemester);
+      const combined = [
+        ...dayClasses.map((item) => ({ kind: 'study', item, sort: timeToMinutes(item.startTime) })),
+        ...dayExams.map((item) => ({ kind: 'exam', item, sort: timeToMinutes(item.startTime) }))
+      ].sort((a, b) => a.sort - b.sort);
+
+      const isWeekend = d.getDay() === 0 || d.getDay() === 6;
       const cls = [
-        'month-cell',
-        !inMonth ? 'muted' : '',
-        iso === todayIso ? 'today' : '',
+        'ou-mcell',
+        isWeekend ? 'is-wknd' : '',
         iso === selIso ? 'selected' : ''
       ]
         .filter(Boolean)
         .join(' ');
+
       cells.push(`
-        <button class="${cls}" data-pick-date="${iso}">
-          <span>${d.getDate()}</span>
-          <span class="month-dots">
-            ${hasStudy ? '<i class="m-dot study"></i>' : ''}
-            ${hasExam ? '<i class="m-dot exam"></i>' : ''}
-          </span>
+        <button class="${cls}" data-pick-month-date="${iso}">
+          <span>${dayNum}</span>
+          ${combined.length > 0 ? '<i class="mc-dot"></i>' : ''}
         </button>
       `);
+
+      if (combined.length > 0) {
+        monthTotal += combined.length;
+        const shortLbl = `${dayNameShortComma(d.getDay())}, ${formatShortDate(d)}`;
+        const countLbl = `${combined.length} ca học`;
+        const todayDot = iso === todayIso ? '<span class="today-inline-dot"></span>' : '';
+        monthHtml += `
+          <div class="ou-day-divider" data-day-anchor="${iso}" data-pill-label="${esc(shortLbl)} • ${esc(countLbl)}">
+            <span class="ou-day-pill">${esc(shortLbl)}${todayDot}</span>
+            <span class="ou-day-count">${esc(countLbl)}</span>
+          </div>`;
+        monthHtml += combined.map(({ kind, item }) => renderOneUniCard(item, kind, d)).join('');
+      }
     }
+
     $('#month-grid').innerHTML = cells.join('');
 
-    const dayClasses = getSchedulesForDate(state.selectedDate, state.schSemester).filter(
-      (s) => state.schType === 'all' || s.type === state.schType
-    );
-    const dayExams = getExamsForDate(state.selectedDate, state.schSemester);
-    const dayCombined = [
-      ...dayClasses.map((item) => ({ kind: 'study', item, sort: timeToMinutes(item.startTime) })),
-      ...dayExams.map((item) => ({ kind: 'exam', item, sort: timeToMinutes(item.startTime) }))
-    ].sort((a, b) => a.sort - b.sort);
-
-    if (dayCombined.length === 0) {
+    if (monthTotal === 0) {
       listEl.innerHTML = `
         <div class="empty-state">
           <div class="empty-emoji">📅</div>
-          <p>Không có lịch vào ${formatDropdownDate(state.selectedDate)}.</p>
-          <button class="btn-soft-sm" id="btn-empty-month-add">+ Xếp lịch cho ngày này</button>
+          <p>Tháng ${month + 1}/${year} chưa có lịch học hoặc lịch thi.</p>
+          <button class="btn-soft-sm" id="btn-empty-month-add">+ Xếp lịch cho tháng này</button>
         </div>`;
       const b = $('#btn-empty-month-add');
       if (b) b.addEventListener('click', () => openScheduleModal(null, state.selectedDate));
     } else {
-      const shortLbl = `${dayNameShortComma(state.selectedDate.getDay())}, ${formatShortDate(state.selectedDate)}`;
-      listEl.innerHTML = `
-        <div class="ou-day-divider">
-          <span class="ou-day-pill">${esc(shortLbl)}</span>
-          <span class="ou-day-count">${dayCombined.length} ca học</span>
-        </div>` +
-        dayCombined.map(({ kind, item }) => renderOneUniCard(item, kind, state.selectedDate)).join('');
+      listEl.innerHTML = monthHtml;
     }
     updateWeekScrollUI();
   }
@@ -2762,6 +2820,21 @@
         return;
       }
 
+      const pickMonthDate = e.target.closest('[data-pick-month-date]');
+      if (pickMonthDate) {
+        const iso = pickMonthDate.dataset.pickMonthDate;
+        state.selectedDate = parseISODate(iso);
+        renderSchedule();
+        const anchor = document.querySelector(`[data-day-anchor="${iso}"]`);
+        if (anchor) {
+          const stickyEl = document.querySelector('.oneuni-sticky-top');
+          const offset = stickyEl ? stickyEl.offsetHeight : 120;
+          const y = anchor.getBoundingClientRect().top + window.scrollY - offset - 8;
+          window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+        }
+        return;
+      }
+
       const pickWeekDate = e.target.closest('[data-pick-week-date]');
       if (pickWeekDate) {
         const iso = pickWeekDate.dataset.pickWeekDate;
@@ -2907,6 +2980,10 @@
         openWeekPickerModal();
         return;
       }
+      if (state.schMode === 'month') {
+        openMonthPickerModal();
+        return;
+      }
       const picker = $('#hidden-date-picker');
       if (typeof picker.showPicker === 'function') {
         picker.showPicker();
@@ -2928,16 +3005,6 @@
         renderSchedule();
       })
     );
-    $('#btn-prev-month').addEventListener('click', () => {
-      state.selectedDate = new Date(state.selectedDate.getFullYear(), state.selectedDate.getMonth() - 1, 1);
-      state.weekStart = getMonday(state.selectedDate);
-      renderSchedule();
-    });
-    $('#btn-next-month').addEventListener('click', () => {
-      state.selectedDate = new Date(state.selectedDate.getFullYear(), state.selectedDate.getMonth() + 1, 1);
-      state.weekStart = getMonday(state.selectedDate);
-      renderSchedule();
-    });
     $('#btn-scroll-top').addEventListener('click', () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
