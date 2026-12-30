@@ -44,7 +44,7 @@ jobs:
               with open(styles_path, "r", encoding="utf-8") as f:
                   content = f.read()
               extra = (
-                  '\n        <item name="android:statusBarColor">#E6001F</item>'
+                  '\n        <item name="android:statusBarColor">#133A7C</item>'
                   '\n        <item name="android:windowLightStatusBar">false</item>'
                   '\n        <item name="android:navigationBarColor">#FFFFFF</item>'
                   '\n        <item name="android:windowLightNavigationBar">true</item>\n    '

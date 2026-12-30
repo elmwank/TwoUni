@@ -5,13 +5,13 @@
   "bundledWebRuntime": false,
   "android": {
     "allowMixedContent": false,
-    "backgroundColor": "#E6001F"
+    "backgroundColor": "#133A7C"
   },
   "plugins": {
     "StatusBar": {
       "overlaysWebView": false,
       "style": "DARK",
-      "backgroundColor": "#E6001F"
+      "backgroundColor": "#133A7C"
     }
   }
 }

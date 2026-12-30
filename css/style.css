@@ -1,8 +1,8 @@
 :root {
-  --theme: #e6001f;
-  --theme-soft: rgba(230, 0, 31, 0.12);
-  --theme-line: rgba(230, 0, 31, 0.45);
-  --theme-shadow: rgba(230, 0, 31, 0.28);
+  --theme: #133a7c;
+  --theme-soft: rgba(19, 58, 124, 0.12);
+  --theme-line: rgba(19, 58, 124, 0.45);
+  --theme-shadow: rgba(19, 58, 124, 0.28);
   --primary: #0a58ca;
   --primary-light: #0e6df2;
   --primary-dark: #063d91;
@@ -1282,14 +1282,21 @@ button {
   flex-shrink: 0;
 }
 
+.ou-card-actions-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
 .ou-note-btn {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 7px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #94a3b8;
+  color: #9ca3af;
   flex-shrink: 0;
 }
 

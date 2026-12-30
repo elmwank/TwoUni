@@ -149,7 +149,7 @@
       tuition: Array.isArray(raw.tuition) ? raw.tuition : [],
       notifications: Array.isArray(raw.notifications) ? raw.notifications : [],
       attendance: Array.isArray(raw.attendance) ? raw.attendance : def.attendance,
-      themeColor: typeof raw.themeColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.themeColor) ? raw.themeColor : '#E6001F'
+      themeColor: typeof raw.themeColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.themeColor) ? raw.themeColor : '#133A7C'
     };
     if (!merged.semesters.includes(merged.currentSemester)) {
       merged.currentSemester = merged.semesters[0];
@@ -219,23 +219,73 @@
       .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
   }
 
-  // Thẻ Lịch học / Lịch thi giống hệt giao diện ảnh mẫu OneUni
+  // ==================== BẢNG GIỜ CHUẨN THEO TIẾT (HÌNH 1) ====================
+  const PERIOD_GROUP_TIMES = {
+    '1-2': { startTime: '07:00', endTime: '08:40', session: 'Sáng' },
+    '1-3': { startTime: '07:00', endTime: '09:30', session: 'Sáng' },
+    '2-3': { startTime: '07:50', endTime: '09:30', session: 'Sáng' },
+    '3-4': { startTime: '08:55', endTime: '10:35', session: 'Sáng' },
+    '3-5': { startTime: '08:55', endTime: '11:25', session: 'Sáng' },
+    '4-5': { startTime: '09:45', endTime: '11:25', session: 'Sáng' },
+    '6-7': { startTime: '13:20', endTime: '15:00', session: 'Chiều' },
+    '6-8': { startTime: '13:20', endTime: '15:50', session: 'Chiều' },
+    '7-8': { startTime: '14:10', endTime: '15:50', session: 'Chiều' },
+    '8-9': { startTime: '15:15', endTime: '16:55', session: 'Chiều' },
+    '8-10': { startTime: '15:15', endTime: '17:45', session: 'Chiều' },
+    '9-10': { startTime: '16:05', endTime: '17:45', session: 'Chiều' },
+    '11-13': { startTime: '18:20', endTime: '20:50', session: 'Tối' }
+  };
+
+  const SINGLE_PERIOD_TIMES = {
+    1: ['07:00', '07:50', 'Sáng'],
+    2: ['07:50', '08:40', 'Sáng'],
+    3: ['08:55', '09:45', 'Sáng'],
+    4: ['09:45', '10:35', 'Sáng'],
+    5: ['10:35', '11:25', 'Sáng'],
+    6: ['13:20', '14:10', 'Chiều'],
+    7: ['14:10', '15:00', 'Chiều'],
+    8: ['15:15', '16:05', 'Chiều'],
+    9: ['16:05', '16:55', 'Chiều'],
+    10: ['16:55', '17:45', 'Chiều'],
+    11: ['18:20', '19:10', 'Tối'],
+    12: ['19:10', '20:00', 'Tối'],
+    13: ['20:00', '20:50', 'Tối']
+  };
+
+  function getTimeRangeForPeriods(startP, endP) {
+    const s = Math.max(1, Math.min(13, Number(startP) || 1));
+    const e = Math.max(s, Math.min(13, Number(endP) || s));
+    const exact = PERIOD_GROUP_TIMES[`${s}-${e}`];
+    if (exact) return exact;
+    const sp = SINGLE_PERIOD_TIMES[s] || SINGLE_PERIOD_TIMES[1];
+    const ep = SINGLE_PERIOD_TIMES[e] || sp;
+    return { startTime: sp[0], endTime: ep[1], session: sp[2] };
+  }
+
+  // Thẻ Lịch học / Lịch thi giống hệt giao diện Hình 2
   function renderOneUniCard(item, kind, dateObj) {
     const isExam = kind === 'exam';
-    const st = isExam
-      ? getSessionStatus(dateObj, item.startTime, item.startTime)
-      : getSessionStatus(dateObj, item.startTime, item.endTime);
 
     let cardMod = '';
     if (isExam) cardMod = 'is-exam';
     else if (item.type === 'Trực tuyến') cardMod = 'is-online';
     else if (item.type === 'Thực hành') cardMod = 'is-practice';
 
+    const autoRange = !isExam && item.startPeriod && item.endPeriod
+      ? getTimeRangeForPeriods(item.startPeriod, item.endPeriod)
+      : null;
+
     const chip1Text = isExam
       ? `${item.startTime}${item.duration ? ` (${item.duration})` : ''}`
       : (item.startPeriod && item.endPeriod
           ? `Tiết ${item.startPeriod} - ${item.endPeriod}`
           : `${item.startTime} - ${item.endTime}`);
+
+    const timePopupText = isExam
+      ? `${item.subject} • Thi lúc ${item.startTime}${item.duration ? ` (${item.duration})` : ''} ngày ${formatVNDate(item.date)}`
+      : (autoRange
+          ? `Tiết ${item.startPeriod} - ${item.endPeriod}: ${autoRange.startTime} - ${autoRange.endTime} (Buổi ${autoRange.session})`
+          : `Giờ học: ${item.startTime} - ${item.endTime}`);
 
     const rawRoom = String(item.room || 'Chưa xếp phòng').trim();
     const roomText = /^phòng\s/i.test(rawRoom) || /^lab/i.test(rawRoom) || /^hội/i.test(rawRoom) || /^ms\s/i.test(rawRoom)
@@ -248,7 +298,6 @@
     const row2Val = isExam && item.seat ? `${item.seat} • ${item.code || '---'}` : (item.code || 'Chưa cập nhật');
 
     const dataAttr = isExam ? `data-edit-exam="${esc(item.id)}"` : `data-edit-sch="${esc(item.id)}"`;
-    const noteAttr = isExam ? `data-edit-exam="${esc(item.id)}"` : `data-edit-sch="${esc(item.id)}"`;
 
     return `
       <article class="ou-card ${cardMod}" ${dataAttr}>
@@ -258,18 +307,25 @@
               <span class="ou-badge-dot"></span>
               ${isExam ? 'Lịch thi' : 'Lịch học'}
             </span>
-            <span class="ou-badge ou-badge-status ${st.cls}">
-              ${getStatusIconSvg(st.icon)}
-              ${st.label}
-            </span>
           </div>
-          <button class="ou-note-btn" type="button" ${noteAttr} title="Ghi chú / Chỉnh sửa" aria-label="Ghi chú hoặc chỉnh sửa">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-              <path d="M14 2v6h6"/>
-              <path d="M12 18v-6M9 15h6"/>
-            </svg>
-          </button>
+          <div class="ou-card-actions-top">
+            <button class="ou-note-btn" type="button" ${dataAttr} title="Ghi chú / Chỉnh sửa" aria-label="Ghi chú hoặc chỉnh sửa">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <path d="M14 2v6h6"/>
+                <path d="M12 18v-6M9 15h6"/>
+              </svg>
+            </button>
+            <button class="ou-note-btn" type="button" data-show-time="${esc(timePopupText)}" title="Xem giờ học cụ thể" aria-label="Xem giờ học cụ thể">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/>
+                <path d="M8 3v4M16 3v4M3.5 10h17"/>
+                <circle cx="8.5" cy="14" r="0.9" fill="currentColor" stroke="none"/>
+                <circle cx="12" cy="14" r="0.9" fill="currentColor" stroke="none"/>
+                <circle cx="15.5" cy="14" r="0.9" fill="currentColor" stroke="none"/>
+              </svg>
+            </button>
+          </div>
         </div>
 
         <h3 class="ou-title">${esc(item.subject)}</h3>
@@ -553,14 +609,14 @@
 
   // ==================== MÀU SẮC CHỦ ĐẠO (THEME) ====================
   const THEME_PRESETS = [
+    { name: 'Xanh navy', hex: '#133A7C' },
     { name: 'Đỏ', hex: '#E6001F' },
     { name: 'Xanh dương', hex: '#0A58CA' },
     { name: 'Xanh ngọc', hex: '#0D9488' },
     { name: 'Xanh lá', hex: '#16A34A' },
     { name: 'Tím', hex: '#7C3AED' },
     { name: 'Cam', hex: '#EA580C' },
-    { name: 'Hồng', hex: '#DB2777' },
-    { name: 'Than', hex: '#334155' }
+    { name: 'Hồng', hex: '#DB2777' }
   ];
 
   function hexToRgb(hex) {
@@ -1437,23 +1493,24 @@
         </div>
         <div class="form-grid">
           <div class="form-group">
-            <label>Giờ bắt đầu *</label>
-            <input type="time" class="form-control" name="startTime" required value="${esc(item?.startTime || '07:00')}" />
+            <label>Từ tiết *</label>
+            <select class="form-control" name="startPeriod" id="sch-start-period">
+              ${Array.from({ length: 13 }, (_, idx) => idx + 1)
+                .map((p) => `<option value="${p}" ${Number(item?.startPeriod || 1) === p ? 'selected' : ''}>Tiết ${p}</option>`)
+                .join('')}
+            </select>
           </div>
           <div class="form-group">
-            <label>Giờ kết thúc *</label>
-            <input type="time" class="form-control" name="endTime" required value="${esc(item?.endTime || '09:30')}" />
+            <label>Đến tiết *</label>
+            <select class="form-control" name="endPeriod" id="sch-end-period">
+              ${Array.from({ length: 13 }, (_, idx) => idx + 1)
+                .map((p) => `<option value="${p}" ${Number(item?.endPeriod || 3) === p ? 'selected' : ''}>Tiết ${p}</option>`)
+                .join('')}
+            </select>
           </div>
         </div>
-        <div class="form-grid">
-          <div class="form-group">
-            <label>Từ tiết</label>
-            <input type="number" min="1" max="15" class="form-control" name="startPeriod" value="${esc(item?.startPeriod || '')}" placeholder="1" />
-          </div>
-          <div class="form-group">
-            <label>Đến tiết</label>
-            <input type="number" min="1" max="15" class="form-control" name="endPeriod" value="${esc(item?.endPeriod || '')}" placeholder="3" />
-          </div>
+        <div class="preview-box" id="sch-auto-time-preview" style="background:var(--theme-soft);color:var(--theme);">
+          🕒 Tự động: 07:00 - 09:30 (Buổi Sáng)
         </div>
         <div class="form-grid">
           <div class="form-group">
@@ -1483,21 +1540,37 @@
       const dowGrp = body.querySelector('#sch-dow-group');
       const dateGrp = body.querySelector('#sch-date-group');
       const conflictBox = body.querySelector('#sch-conflict-box');
+      const startPSel = body.querySelector('#sch-start-period');
+      const endPSel = body.querySelector('#sch-end-period');
+      const autoTimePreview = body.querySelector('#sch-auto-time-preview');
 
       function syncRepeatUI() {
         dowGrp.classList.toggle('hidden', !repeatChk.checked);
         dateGrp.classList.toggle('hidden', repeatChk.checked);
       }
 
+      function syncAutoTime() {
+        const s = Number(startPSel.value);
+        let e = Number(endPSel.value);
+        if (e < s) {
+          e = s;
+          endPSel.value = String(e);
+        }
+        const range = getTimeRangeForPeriods(s, e);
+        autoTimePreview.innerHTML = `🕒 Tự động: <strong>${range.startTime} - ${range.endTime}</strong> (Buổi ${range.session})`;
+        return range;
+      }
+
       function checkConflictLive() {
+        const range = syncAutoTime();
         const fd = new FormData(form);
         const cand = {
           semester: fd.get('semester'),
           repeatWeekly: repeatChk.checked,
           dayOfWeek: Number(fd.get('dayOfWeek')),
           specificDate: fd.get('specificDate'),
-          startTime: fd.get('startTime'),
-          endTime: fd.get('endTime')
+          startTime: range.startTime,
+          endTime: range.endTime
         };
         const hit = detectScheduleConflict(cand, editId);
         if (hit) {
@@ -1532,12 +1605,9 @@
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         const fd = new FormData(form);
-        const startTime = fd.get('startTime');
-        const endTime = fd.get('endTime');
-        if (timeToMinutes(endTime) <= timeToMinutes(startTime)) {
-          showToast('Giờ kết thúc phải lớn hơn giờ bắt đầu.');
-          return;
-        }
+        const startPeriod = Number(fd.get('startPeriod'));
+        const endPeriod = Math.max(startPeriod, Number(fd.get('endPeriod')));
+        const range = getTimeRangeForPeriods(startPeriod, endPeriod);
         const record = {
           id: editId || genId('sch'),
           semester: fd.get('semester'),
@@ -1547,10 +1617,10 @@
           repeatWeekly: repeatChk.checked,
           dayOfWeek: Number(fd.get('dayOfWeek')),
           specificDate: fd.get('specificDate'),
-          startPeriod: fd.get('startPeriod') ? Number(fd.get('startPeriod')) : '',
-          endPeriod: fd.get('endPeriod') ? Number(fd.get('endPeriod')) : '',
-          startTime,
-          endTime,
+          startPeriod,
+          endPeriod,
+          startTime: range.startTime,
+          endTime: range.endTime,
           room: fd.get('room').trim(),
           teacher: fd.get('teacher').trim(),
           note: fd.get('note').trim()
@@ -2184,6 +2254,13 @@
         return;
       }
 
+      const showTimeBtn = e.target.closest('[data-show-time]');
+      if (showTimeBtn) {
+        e.stopPropagation();
+        showToast(showTimeBtn.dataset.showTime);
+        return;
+      }
+
       // CRUD Attendance
       const editAtt = e.target.closest('[data-edit-att]');
       if (editAtt) return openAttendanceModal(editAtt.dataset.editAtt);
@@ -2463,7 +2540,7 @@
   }
 
   // Khởi chạy
-  applyTheme(data.themeColor || '#E6001F');
+  applyTheme(data.themeColor || '#133A7C');
   bindEvents();
   renderAll();
 })();
